@@ -11,6 +11,9 @@ https://crisisboard.app/en/guides/what-happens-after-a-currency-falls
 - **Each currency's page, with a chart:** https://crisisboard.app/en/currencies
 - **The file:** [`rare-currency-falls.csv`](rare-currency-falls.csv) (UTF-8, comma-separated, one header row), the same
   data as https://crisisboard.app/api/currencies/falls. A workflow copies it from there once a month when it has changed.
+- **Also on:** [Hugging Face](https://huggingface.co/datasets/SimpleProductsStudio/rare-currency-falls) and
+  [Kaggle](https://www.kaggle.com/datasets/simpleproductsllc/rare-currency-falls-since-1999), copies uploaded on
+  26 December 2026. The site and this repository have the latest rows.
 
 ## Columns
 
