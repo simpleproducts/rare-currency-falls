@@ -1,0 +1,63 @@
+# Once a month (and on demand), fetch the CSV the site serves and commit it here when it changed, with the README's row
+# count and newest date (between its <!-- rows --> and <!-- newest --> markers). A changed header row, a short file or a
+# malformed row fails the run instead of committing.
+name: Sync the CSV from the site
+
+on:
+  schedule:
+    - cron: '41 7 3 * *'   # the 3rd of each month, 07:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+env:
+  SOURCE: https://crisisboard.app/api/currencies/falls
+  FILE: rare-currency-falls.csv
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch the CSV
+        run: curl -fsSL --retry 3 --retry-delay 15 -A "dataset-sync (github.com/${{ github.repository }})" -o "$RUNNER_TEMP/new.csv" "$SOURCE"
+      - name: Check it, then update the file and the README
+        run: |
+          python3 - <<'PY'
+          import csv, datetime, io, os, re, sys
+
+          path = os.environ["FILE"]
+          new = open(os.environ["RUNNER_TEMP"] + "/new.csv", encoding="utf-8", newline="").read()
+          old = open(path, encoding="utf-8", newline="").read()
+          rows, was = list(csv.reader(io.StringIO(new))), list(csv.reader(io.StringIO(old)))
+          if not rows or rows[0] != was[0]:
+              sys.exit(f"::error::The header row changed to {rows[:1]}: update the README's columns and the CSV by hand.")
+          head, body = rows[0], rows[1:]
+          if len(body) < (len(was) - 1) * 9 // 10 or any(len(r) != len(head) for r in body):
+              sys.exit(f"::error::{len(body)} rows (was {len(was) - 1}), or a row with the wrong number of cells: not synced.")
+          days = [r[head.index("fall_date")] for r in body]
+          if not all(re.fullmatch(r"\d{4}-\d\d-\d\d", d) for d in days):
+              sys.exit("::error::A fall_date isn't a date.")
+          newest = datetime.date.fromisoformat(max(days))
+          open(path, "w", encoding="utf-8", newline="").write(new)
+          readme = open("README.md", encoding="utf-8").read()
+          readme = re.sub(r"(<!-- rows -->).*?(<!-- /rows -->)", rf"\g<1>{len(body)}\g<2>", readme)
+          readme = re.sub(r"(<!-- newest -->).*?(<!-- /newest -->)",
+                          lambda m: f"{m.group(1)}{newest.day} {newest:%B %Y}{m.group(2)}", readme)
+          open("README.md", "w", encoding="utf-8").write(readme)
+          print(f"{len(body)} rows, newest fall {newest}")
+          PY
+      - name: Commit if anything changed
+        run: |
+          if git diff --quiet; then echo "Unchanged since the last sync: nothing to commit."; exit 0; fi
+          git config user.name simpleproducts
+          git config user.email 191932497+simpleproducts@users.noreply.github.com
+          git add "$FILE" README.md
+          git commit -m "Sync $FILE from $SOURCE"
+          git push
